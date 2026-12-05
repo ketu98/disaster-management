@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Darjeeling Hazard Watch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm control room for hill hazards; clinical, legible, no drama beyond the risk colours
+   IDEA: a relief-model diorama of the Darjeeling–Siliguri hills on a survey table
+   PICTURE: live 3D terrain, coloured by forecast landslide and flood risk, roads that turn red
+   COLOUR+TYPE: tea-garden green ground, slate ink, risk ramp amber→red, river cyan; Overpass
+   LAYOUT: control panel left (stacks below on phones), 3D view fills the rest */
+:root{color-scheme:light dark;--bg:light-dark(#eef1ea,#0e1513);--panel:light-dark(#ffffff,#15201c);--ink:light-dark(#13201a,#e5ece7);--mute:light-dark(#5b6b63,#9fb0a7);--line:light-dark(#dbe2dc,#26342e);--green:light-dark(#2f6b4f,#6fbf93);--chip:light-dark(#eef3ef,#1c2a25);--sky1:light-dark(#dce8ee,#0a1216);--sky2:light-dark(#f4f2e9,#14201c);--low:#9ccf6a;--mod:#f2c230;--high:#f07c1e;--sev:#d7263d;--water:#2fa8d8}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Overpass,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{display:grid;grid-template-columns:370px minmax(0,1fr);height:100vh}
+.panel{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:18px 18px 28px}
+h1{font-size:26px;line-height:1.08;margin:0 0 6px;font-weight:800;text-wrap:balance}
+.sub{color:var(--mute);font-size:13px;margin:0 0 14px}
+.sec{border-top:1px solid var(--line);padding:14px 0 6px}
+.sec h2{font-size:13px;font-weight:600;color:var(--mute);margin:0 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--chip);border-radius:999px;padding:8px 12px;min-height:40px;cursor:pointer;font-size:14px}
+.chip[aria-pressed=true]{background:var(--green);border-color:var(--green);color:#fff}
+.chip:focus-visible,.btn:focus-visible,input:focus-visible{outline:2px solid var(--high);outline-offset:2px}
+.timerow{display:flex;align-items:center;gap:10px}
+.btn{border:1px solid var(--line);background:var(--chip);border-radius:10px;min-width:44px;min-height:44px;cursor:pointer;font-weight:600;padding:0 12px}
+input[type=range]{width:100%;accent-color:var(--green);height:28px}
+.big{font-size:30px;font-weight:800;line-height:1.05}
+.readout{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.readout div{background:var(--chip);border-radius:10px;padding:8px 10px}
+.readout small{display:block;color:var(--mute);font-size:12px}
+.readout b{font-size:18px;white-space:nowrap}
+.toggles label{display:flex;align-items:center;gap:10px;min-height:36px;cursor:pointer}
+.toggles input{width:18px;height:18px;accent-color:var(--green)}
+.sw{width:14px;height:14px;border-radius:3px;flex:none}
+.alerts{list-style:none;margin:0;padding:0}
+.alerts li{display:flex;gap:10px;align-items:flex-start;padding:9px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:8px}
+.alerts li:hover{background:var(--chip)}
+.badge{font-size:12px;font-weight:800;border-radius:6px;padding:2px 7px;color:#fff;flex:none;margin-top:2px;white-space:nowrap}
+.b0{background:#6b8f5e}.b1{background:#b58a00}.b2{background:#c85f0c}.b3{background:var(--sev)}.bw{background:#1c7fa8}
+.alerts small{display:block;color:var(--mute);font-size:13px}
+.note{font-size:13px;color:var(--mute)}
+details{font-size:14px;margin-top:10px}summary{cursor:pointer;font-weight:600;min-height:32px}
+</style>
+<div class="app">
+<aside class="panel">
+  <h1>Darjeeling Hills Hazard Watch</h1>
+  <p class="sub">Prototype. The terrain is an approximate model of the region, and every risk number here is sample data until the real data pipeline is connected.</p>
+
+  <div class="sec"><h2>Scenario</h2><div class="chips" id="scen"></div><p class="note" id="scenNote"></p></div>
+
+  <div class="sec"><h2>Forecast time</h2>
+    <div class="timerow"><button class="btn" id="play" aria-label="Play forecast">▶</button><input type="range" id="time" min="0" max="72" step="1" value="22" aria-label="Forecast hour"></div>
+    <div class="big" id="tLabel">+22 h</div><div class="note" id="clock"></div>
+    <div class="readout">
+      <div><small>Rain so far (regional avg)</small><b id="rain">–</b></div>
+      <div><small>Area at high/severe slide risk</small><b id="area">–</b></div>
+      <div><small>Road stretches at risk</small><b id="roadsAt">–</b></div>
+      <div><small>Area flooded</small><b id="flooded">–</b></div>
+    </div>
+  </div>
+
+  <div class="sec"><h2>Alerts, worst first</h2><ul class="alerts" id="alerts"></ul></div>
+
+  <div class="sec"><h2>Selected point</h2><div id="info" class="note">Tap anywhere on the terrain to check that spot: elevation, slope, risk, and the nearest safer relief point.</div></div>
+
+  <div class="sec toggles"><h2>Layers</h2>
+    <label><input type="checkbox" id="lSlide" checked><span class="sw" style="background:linear-gradient(90deg,var(--mod),var(--sev))"></span>Landslide risk</label>
+    <label><input type="checkbox" id="lFlood" checked><span class="sw" style="background:var(--water)"></span>Flood and river surge</label>
+    <label><input type="checkbox" id="lRoads" checked><span class="sw" style="background:#444"></span>Roads, coloured by status</label>
+    <label><input type="checkbox" id="lShel" checked><span class="sw" style="background:#1f9d55"></span>Relief points (sample)</label>
+    <label><input type="checkbox" id="lHist" checked><span class="sw" style="background:#7b2cbf"></span>Reported slides, Oct 2025 (approx.)</label>
+    <label><input type="checkbox" id="lLab" checked><span class="sw" style="background:var(--ink)"></span>Place names</label>
+  </div>
+
+  <div class="sec"><h2>View</h2>
+    <label class="note" for="ex">Vertical exaggeration <b id="exv">2.5×</b></label>
+    <input type="range" id="ex" min="1" max="5" step="0.5" value="2.5">
+    <div class="chips"><button class="chip" id="vReset">Overview</button><button class="chip" id="vTop">Top-down</button><button class="chip" id="vTeesta">Teesta valley</button></div>
+  </div>
+
+  <details><summary>What's real and what's sample</summary>
+    <p>Real: town positions (approximate), the river and road layout (simplified), the October 2025 slide areas (approximate locations from news reports), and how the model works: slope × rainfall × soil wetness → slide risk, and height above the river → flooding.</p>
+    <p>Sample: the terrain heights (generated, not a real elevation model), rainfall amounts, the glacial-lake surge timing and the relief points. Next step: connect real terrain (SRTM / Copernicus DEM), IMERG rainfall, SMAP soil moisture and NASA LHASA, then replay October 2025.</p>
+  </details>
+</aside>
+<style>
+.view{position:relative;overflow:hidden;background:linear-gradient(var(--sky1),var(--sky2))}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.labels{position:absolute;inset:0;pointer-events:none}
+.lab{position:absolute;transform:translate(-50%,-130%);font-size:13px;font-weight:600;white-space:nowrap;background:color-mix(in srgb,var(--panel) 85%,transparent);border:1px solid var(--line);border-radius:6px;padding:1px 6px;pointer-events:auto;cursor:pointer}
+.lab.t{font-weight:800}.lab.s{border-color:#1f9d55;color:#1f9d55}.lab.h{border-color:#7b2cbf;color:#7b2cbf;font-weight:600;font-size:12px}
+.lab.n{background:none;border:0;font-size:12px;color:var(--mute);cursor:default}
+.legend{position:absolute;left:12px;bottom:12px;background:color-mix(in srgb,var(--panel) 90%,transparent);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;display:flex;flex-wrap:wrap;gap:4px 12px;max-width:calc(100% - 24px)}
+.legend span{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.legend i{width:12px;height:12px;border-radius:3px;display:inline-block}
+.load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-weight:600}
+.north{position:absolute;right:14px;top:12px;font-weight:800;font-size:13px;color:var(--mute)}
+@media(max-width:900px){.app{grid-template-columns:1fr;height:auto}.view{height:62vh;order:-1}.panel{border-right:0}}
+</style>
+<main class="view" id="view">
+  <div class="load" id="load">Building the 3D terrain…</div>
+  <div class="labels" id="labels"></div>
+  <div class="north" id="north">Drag to rotate · scroll or pinch to zoom</div>
+  <div class="legend"><span><i style="background:var(--low)"></i>Low</span><span><i style="background:var(--mod)"></i>Moderate</span><span><i style="background:var(--high)"></i>High</span><span><i style="background:var(--sev)"></i>Severe</span><span><i style="background:var(--water)"></i>Flood / surge</span></div>
+</main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+// ---------- region and geometry ----------
+const LON0=88.0,LON1=88.7,LAT0=26.65,LAT1=27.2;
+const KMX=111.32*Math.cos(26.925*Math.PI/180),KMY=110.9;
+const W=(LON1-LON0)*KMX,H=(LAT1-LAT0)*KMY;
+const NX=240,NZ=Math.round(240*H/W),N=NX*NZ;
+const toX=lon=>(lon-LON0)*KMX-W/2, toZ=lat=>-((lat-LAT0)*KMY-H/2);
+const sstep=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+
+// value noise
+const hash=(i,j)=>{let h=Math.imul(i,374761393)+Math.imul(j,668265263)|0;h=Math.imul(h^(h>>>13),1274126177);return ((h^(h>>>16))>>>0)/4294967295};
+const vn=(x,y)=>{const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);
+  const a=hash(i,j),b=hash(i+1,j),c=hash(i,j+1),d=hash(i+1,j+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v};
+const fbm=(x,y,o=5)=>{let s=0,a=0.5,f=1,t=0;for(let k=0;k<o;k++){s+=a*vn(x*f,y*f);t+=a;a*=0.5;f*=2.03}return s/t};
+
+// distance (km) from point to polyline; returns {d, t (0..1 along), along km}
+function polyDist(lon,lat,pts){
+  let best=1e9,bt=0,acc=0,total=0,ba=0;const seg=[];
+  for(let k=0;k<pts.length-1;k++){const ax=pts[k][0]*KMX,ay=pts[k][1]*KMY,bx=pts[k+1][0]*KMX,by=pts[k+1][1]*KMY;const L=Math.hypot(bx-ax,by-ay);seg.push(L);total+=L}
+  const px=lon*KMX,py=lat*KMY;
+  for(let k=0;k<pts.length-1;k++){
+    const ax=pts[k][0]*KMX,ay=pts[k][1]*KMY,bx=pts[k+1][0]*KMX,by=pts[k+1][1]*KMY,dx=bx-ax,dy=by-ay,L2=dx*dx+dy*dy;
+    const u=clamp(((px-ax)*dx+(py-ay)*dy)/L2,0,1),d=Math.hypot(px-ax-u*dx,py-ay-u*dy);
+    if(d<best){best=d;ba=acc+u*seg[k];bt=k+u}
+    acc+=seg[k];
+  }
+  return {d:best,k:bt,along:ba,total};
+}
+const interp=(arr,k)=>{const i=Math.min(arr.length-2,Math.floor(k)),f=k-i;return arr[i]+(arr[i+1]-arr[i])*f};
+
+// simplified real layout
+const RIVERS=[
+  {name:'Teesta',w:4,pts:[[88.53,27.2],[88.47,27.14],[88.45,27.09],[88.425,27.05],[88.44,26.97],[88.48,26.9],[88.5,26.8],[88.55,26.65]],bed:[.33,.28,.25,.22,.19,.15,.12,.09]},
+  {name:'Rangeet',w:2.5,pts:[[88.25,27.16],[88.35,27.12],[88.45,27.09]],bed:[.45,.33,.25]},
+  {name:'Balason',w:2.5,pts:[[88.235,26.975],[88.22,26.93],[88.245,26.84],[88.3,26.74],[88.33,26.65]],bed:[1.25,.6,.3,.13,.1]},
+  {name:'Mahananda',w:2.5,pts:[[88.33,26.93],[88.37,26.85],[88.4,26.75],[88.42,26.65]],bed:[.9,.33,.13,.1]},
+  {name:'Mechi',w:2.2,pts:[[88.15,26.96],[88.12,26.85],[88.1,26.65]],bed:[.6,.24,.1]}
+];
+const RIDGES=[
+  {pts:[[88.03,26.92],[88.02,27.05],[88.04,27.2]],w:4.5,a:1.3},
+  {pts:[[88.29,26.99],[88.255,27.01],[88.265,27.06],[88.28,27.12]],w:2.6,a:.75},
+  {pts:[[88.25,27.0],[88.27,26.9],[88.3,26.86]],w:2,a:.45},
+  {pts:[[88.16,27.0],[88.19,26.89]],w:2,a:.35},
+  {pts:[[88.45,26.98],[88.47,27.06],[88.53,27.13]],w:2.5,a:.35}
+];
+const TOWNS=[
+  ['Siliguri',26.727,88.395],['Bagdogra',26.70,88.32],['Sukna',26.79,88.36],['Kurseong',26.881,88.278],['Mirik',26.887,88.187],
+  ['Ghoom',27.008,88.25],['Darjeeling',27.041,88.266],['Sukhia Pokhri',26.995,88.163],['Dudhia',26.835,88.245],
+  ['Kalimpong',27.06,88.468],['Teesta Bazaar',27.058,88.43],['Melli',27.09,88.452],['Sevoke',26.9,88.478],['Rangpo',27.177,88.533]
+];
+const HIST=[['Mirik Basti',26.887,88.19],['Dhar Gaon (Mechi)',26.865,88.155],['Sukhia Pokhri area',26.995,88.168],['Mirik Lake area',26.882,88.18]];
+const SHEL=[['Siliguri',26.735,88.41],['Kurseong',26.886,88.284],['Mirik',26.893,88.195],['Darjeeling',27.046,88.262],['Kalimpong',27.066,88.472],['Bagdogra',26.705,88.33],['Ghoom',27.012,88.243]];
+const R=(n,p)=>({name:n,pts:p});
+const ROADS=[
+  R('Hill Cart Road (Siliguri–Darjeeling)',[[88.395,26.727],[88.36,26.79],[88.31,26.85],[88.278,26.881],[88.262,26.95],[88.25,27.008],[88.266,27.041]]),
+  R('Siliguri–Mirik via Dudhia',[[88.395,26.727],[88.37,26.72],[88.3,26.78],[88.245,26.835],[88.187,26.887]]),
+  R('NH10 (Siliguri–Sikkim)',[[88.395,26.727],[88.45,26.82],[88.478,26.9],[88.445,26.97],[88.43,27.058],[88.452,27.09],[88.533,27.177]]),
+  R('Teesta Bazaar–Kalimpong',[[88.43,27.058],[88.468,27.06]]),
+  R('Darjeeling–Peshok–Teesta Bazaar',[[88.25,27.008],[88.33,27.03],[88.37,27.06],[88.43,27.058]]),
+  R('Mirik–Sukhia Pokhri–Ghoom',[[88.187,26.887],[88.17,26.95],[88.163,26.995],[88.21,27.0],[88.25,27.008]])
+];
+
+function elevAt(lon,lat){ // km, approximate model of the region
+  const plain=.11+(lat-26.65)*.25, wav=.025*Math.sin(lon*40)+.015*Math.sin(lon*90+1);
+  const m=sstep(26.79,26.93,lat+wav), up=sstep(26.88,27.15,lat);
+  let h=plain+m*(.55+.9*up)+m*(fbm((lon-88)*60,(lat-26.6)*60)-.45)*.9;
+  for(const r of RIDGES){const p=polyDist(lon,lat,r.pts);h+=r.a*m*Math.exp(-((p.d/r.w)**2))}
+  return {h,m};
+}
+
+// ---------- precompute grid ----------
+const lonA=new Float32Array(N),latA=new Float32Array(N),hA=new Float32Array(N),slope=new Float32Array(N),sus=new Float32Array(N),rainM=new Float32Array(N);
+const rIdx=new Int8Array(N),rD=new Float32Array(N),rBed=new Float32Array(N),rAlong=new Float32Array(N),roadNear=new Float32Array(N).fill(99);
+let teestaTotal=0;
+for(let iz=0;iz<NZ;iz++)for(let ix=0;ix<NX;ix++){
+  const i=iz*NX+ix,lon=LON0+ix/(NX-1)*(LON1-LON0),lat=LAT1-iz/(NZ-1)*(LAT1-LAT0);
+  lonA[i]=lon;latA[i]=lat;let {h,m}=elevAt(lon,lat);
+  let bd=99,bi=-1,bb=0,ba=0;
+  RIVERS.forEach((rv,ri)=>{const p=polyDist(lon,lat,rv.pts),bed=interp(rv.bed,p.k);
+    if(p.d<rv.w*2&&h>bed){const t=sstep(0,rv.w,p.d);h=bed+(h-bed)*Math.pow(t,.8)}
+    if(p.d<bd){bd=p.d;bi=ri;bb=bed;ba=p.along} if(ri===0)teestaTotal=p.total});
+  hA[i]=h;rIdx[i]=bi;rD[i]=bd;rBed[i]=bb;rAlong[i]=ba;
+  rainM[i]=.55+.75*m*(1-.45*sstep(26.95,27.15,lat))+.35*(fbm(lon*25+7,lat*25)-.5);
+  for(const rd of ROADS){const p=polyDist(lon,lat,rd.pts);if(p.d<roadNear[i])roadNear[i]=p.d}
+}
+const dxm=W*1000/(NX-1),dzm=H*1000/(NZ-1);
+for(let iz=0;iz<NZ;iz++)for(let ix=0;ix<NX;ix++){
+  const i=iz*NX+ix,l=iz*NX+Math.max(0,ix-1),r=iz*NX+Math.min(NX-1,ix+1),u=Math.max(0,iz-1)*NX+ix,d=Math.min(NZ-1,iz+1)*NX+ix;
+  const gx=(hA[r]-hA[l])*1000/(dxm*(r-l||1)),gz=(hA[d]-hA[u])*1000/(dzm*((d-u)/NX||1));
+  slope[i]=Math.atan(Math.hypot(gx,gz))*180/Math.PI;
+  let s=sstep(12,36,slope[i])*(.75+.5*fbm(lonA[i]*80,latA[i]*80,3));
+  for(const hp of HIST){const dk=Math.hypot((lonA[i]-hp[2])*KMX,(latA[i]-hp[1])*KMY);s+=.3*Math.exp(-((dk/2)**2))}
+  if(roadNear[i]<.6)s+=.12; // road cuts destabilise slopes
+  sus[i]=clamp(s,0,1);
+}
+const cellOf=(lat,lon)=>{const ix=Math.round((lon-LON0)/(LON1-LON0)*(NX-1)),iz=Math.round((LAT1-lat)/(LAT1-LAT0)*(NZ-1));return clamp(iz,0,NZ-1)*NX+clamp(ix,0,NX-1)};
+const near=(lat,lon,km)=>{const out=[];const rx=Math.ceil(km/(dxm/1000)),c=cellOf(lat,lon),cx=c%NX,cz=Math.floor(c/NX);
+  for(let z=cz-rx;z<=cz+rx;z++)for(let x=cx-rx;x<=cx+rx;x++){if(x<0||z<0||x>=NX||z>=NZ)continue;const i=z*NX+x;if(Math.hypot((lonA[i]-lon)*KMX,(latA[i]-lat)*KMY)<=km)out.push(i)}return out};
+
+// ---------- scenarios ----------
+const SCEN=[
+  {id:'dry',name:'Dry season (today)',ante:5,rate:t=>0,note:'Typical December: almost no rain, so slide and flood risk stay low everywhere.'},
+  {id:'mon',name:'Heavy monsoon',ante:120,rate:t=>7*Math.exp(-(((t-36)/14)**2)),note:'A wet week followed by a day and a half of steady heavy rain.'},
+  {id:'ext',name:'Extreme burst (Oct 2025-like)',ante:60,rate:t=>32*Math.exp(-(((t-18)/4.5)**2)),note:'A very intense overnight burst, modelled loosely on the pattern of 4–5 Oct 2025. Amounts are sample values.'},
+  {id:'glof',name:'Teesta glacial-lake surge',ante:80,rate:t=>2.5,glof:{t0:6,v:18,depth:14},note:'A glacial lake bursts upstream in North Sikkim; a surge travels down the Teesta. Speed and depth are illustrative.'}
+];
+let sc=SCEN[2],T=22;
+const cum=(s,t)=>{let c=0;for(let h=0;h<t;h++)c+=s.rate(h+.5);return c};
+
+// ---------- risk state ----------
+const risk=new Float32Array(N),flood=new Float32Array(N);
+const level=p=>p>=.65?3:p>=.45?2:p>=.25?1:0;
+const LV=['Low','Moderate','High','Severe'];
+function compute(){
+  const c=cum(sc,T);
+  for(let i=0;i<N;i++){
+    const Rn=sc.ante+c*rainM[i];
+    risk[i]=sus[i]/(1+Math.exp(-(Rn-170)/32));
+    let depth=Math.max(0,(Rn-110)/28)*(rIdx[i]===0?1.3:1); // metres
+    if(sc.glof&&rIdx[i]===0&&T>=sc.glof.t0){const front=(T-sc.glof.t0)*sc.glof.v;if(rAlong[i]<front)depth+=sc.glof.depth*Math.exp(-rAlong[i]/70)}
+    const rv=RIVERS[rIdx[i]],reach=latA[i]<26.8?rv.w*2.6:rv.w*1.6,hand=Math.max((hA[i]-rBed[i])*1000,rD[i]*(latA[i]<26.8?10:28));
+    flood[i]=(rD[i]<reach&&hand<depth)?depth-hand:0;
+  }
+  return c;
+}
+
+// ---------- three.js scene ----------
+const view=document.getElementById('view'),labelsEl=document.getElementById('labels');
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(2,devicePixelRatio));view.prepend(renderer.domElement);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(45,1,.1,2000);
+const controls=new THREE.OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.49;controls.minDistance=4;controls.maxDistance=220;
+scene.add(new THREE.HemisphereLight(0xeef6ff,0x3a3020,.75));
+const sun=new THREE.DirectionalLight(0xffffff,.85);sun.position.set(-40,60,30);scene.add(sun);
+
+let EX=2.5;
+const pos=new Float32Array(N*3),col=new Float32Array(N*3),idx=[];
+for(let iz=0;iz<NZ-1;iz++)for(let ix=0;ix<NX-1;ix++){const a=iz*NX+ix,b=a+1,c=a+NX,d=c+1;idx.push(a,c,b,b,c,d)}
+const geo=new THREE.BufferGeometry();
+geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('color',new THREE.BufferAttribute(col,3));geo.setIndex(idx);
+const terrain=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95,metalness:0}));scene.add(terrain);
+
+// skirt for a diorama edge
+const edge=[];for(let x=0;x<NX;x++)edge.push(x);for(let z=1;z<NZ;z++)edge.push(z*NX+NX-1);for(let x=NX-2;x>=0;x--)edge.push((NZ-1)*NX+x);for(let z=NZ-2;z>=0;z--)edge.push(z*NX);
+const sPos=new Float32Array(edge.length*2*3),sIdx=[];for(let k=0;k<edge.length-1;k++){const a=2*k,b=a+1,c=a+2,d=a+3;sIdx.push(a,b,c,c,b,d)}
+const sGeo=new THREE.BufferGeometry();sGeo.setAttribute('position',new THREE.BufferAttribute(sPos,3));sGeo.setIndex(sIdx);
+const skirt=new THREE.Mesh(sGeo,new THREE.MeshStandardMaterial({color:0x5a4a38,roughness:1,side:THREE.DoubleSide}));scene.add(skirt);
+
+const yAt=(lat,lon)=>{const i=cellOf(lat,lon);return hA[i]*EX};
+function setHeights(){
+  for(let i=0;i<N;i++){pos[3*i]=toX(lonA[i]);pos[3*i+1]=hA[i]*EX;pos[3*i+2]=toZ(latA[i])}
+  geo.attributes.position.needsUpdate=true;geo.computeVertexNormals();geo.computeBoundingSphere();
+  edge.forEach((i,k)=>{const o=6*k;sPos[o]=pos[3*i];sPos[o+1]=pos[3*i+1];sPos[o+2]=pos[3*i+2];sPos[o+3]=pos[3*i];sPos[o+4]=-1.2;sPos[o+5]=pos[3*i+2]});
+  sGeo.attributes.position.needsUpdate=true;sGeo.computeVertexNormals();
+}
+
+const C=h=>new THREE.Color(h);
+const RAMP=[C('#9ccf6a'),C('#f2c230'),C('#f07c1e'),C('#d7263d')],WATER=C('#2fa8d8'),RIVER=C('#3b8fc4');
+const G1=C('#a3c070'),G2=C('#5c8a50'),G3=C('#3d6a45'),G4=C('#7f8c78'),G5=C('#d9ddd6');
+const tmp=new THREE.Color();
+const L={slide:true,flood:true,roads:true,shel:true,hist:true,lab:true};
+function paint(){
+  for(let i=0;i<N;i++){
+    const h=hA[i];
+    if(h<.25)tmp.copy(G1).lerp(G2,sstep(.15,.25,h));else if(h<1.4)tmp.copy(G2).lerp(G3,sstep(.25,1.4,h));else if(h<2.6)tmp.copy(G3).lerp(G4,sstep(1.4,2.6,h));else tmp.copy(G4).lerp(G5,sstep(2.6,3.4,h));
+    const rv=rIdx[i]>=0?RIVERS[rIdx[i]]:null;
+    if(rv&&rD[i]<(rv.name==='Teesta'?.45:.28))tmp.lerp(RIVER,.85);
+    if(L.slide){const p=risk[i],lv=level(p);if(lv>0)tmp.lerp(RAMP[lv],.35+.45*sstep(.25,.8,p))}
+    if(L.flood&&flood[i]>0)tmp.lerp(WATER,.55+.4*sstep(0,4,flood[i]));
+    col[3*i]=tmp.r;col[3*i+1]=tmp.g;col[3*i+2]=tmp.b;
+  }
+  geo.attributes.color.needsUpdate=true;
+}
+
+// roads as tubes coloured by status
+const roadObjs=[];const RS=6;
+function buildRoads(){
+  roadObjs.forEach(o=>{scene.remove(o.mesh);o.mesh.geometry.dispose()});roadObjs.length=0;
+  for(const rd of ROADS){
+    const samp=[];for(let k=0;k<rd.pts.length-1;k++){const a=rd.pts[k],b=rd.pts[k+1],n=Math.max(2,Math.ceil(Math.hypot((b[0]-a[0])*KMX,(b[1]-a[1])*KMY)/.4));
+      for(let j=0;j<n;j++){const f=j/n;samp.push([a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f])}}
+    samp.push(rd.pts[rd.pts.length-1]);
+    const v=samp.map(([lon,lat])=>new THREE.Vector3(toX(lon),yAt(lat,lon)+.08*EX,toZ(lat)));
+    const g=new THREE.TubeGeometry(new THREE.CatmullRomCurve3(v),samp.length*2,.09,RS,false);
+    g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(g.attributes.position.count*3),3));
+    const mesh=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true}));scene.add(mesh);
+    roadObjs.push({rd,samp,mesh,segs:samp.length*2});
+  }
+}
+const ROADOK=C('#3a3a3a');
+function paintRoads(){
+  let bad=0;
+  for(const o of roadObjs){
+    o.mesh.visible=L.roads;const ca=o.mesh.geometry.attributes.color,per=RS+1;o.bad=[];
+    const st=o.samp.map(([lon,lat])=>{const i=cellOf(lat,lon);const lv=flood[i]>0?3:level(risk[i]);return {lv,i,lat,lon,f:flood[i]>0}});
+    st.forEach((s,k)=>{if(s.lv>=2)o.bad.push(s)});
+    for(let t=0;t<=o.segs;t++){const s=st[Math.min(st.length-1,Math.round(t/o.segs*(st.length-1)))];const c=s.f?WATER:s.lv>=2?RAMP[s.lv]:ROADOK;
+      for(let r=0;r<per;r++){const q=(t*per+r)*3;ca.array[q]=c.r;ca.array[q+1]=c.g;ca.array[q+2]=c.b}}
+    ca.needsUpdate=true;bad+=countStretches(st);o.stretches=countStretches(st);
+  }
+  return bad;
+}
+function countStretches(st){let n=0,run=0,ok=99,counted=false;for(const s of st){if(s.lv>=2){if(run===0&&ok>=3)counted=false;run++;ok=0;if(run>=2&&!counted){n++;counted=true}}else{run=0;ok++}}return n}
+
+// markers and labels
+const labs=[];
+function addLabel(text,lat,lon,cls,onClick){const el=document.createElement('div');el.className='lab '+cls;el.textContent=text;labelsEl.appendChild(el);
+  if(onClick)el.addEventListener('click',onClick);const o={el,lat,lon,cls};labs.push(o);return o}
+const shelMeshes=[],histMeshes=[];
+TOWNS.forEach(t=>addLabel(t[0],t[1],t[2],'t',()=>{flyTo(t[1],t[2],12);select(cellOf(t[1],t[2]))}));
+SHEL.forEach(s=>{const m=new THREE.Mesh(new THREE.BoxGeometry(.35,.35,.35),new THREE.MeshStandardMaterial({color:0x1f9d55}));scene.add(m);shelMeshes.push({m,s})});
+HIST.forEach(h=>{const m=new THREE.Mesh(new THREE.ConeGeometry(.22,.6,8),new THREE.MeshStandardMaterial({color:0x7b2cbf}));m.rotation.x=Math.PI;scene.add(m);histMeshes.push({m,h});
+  addLabel('Slide, Oct 2025',h[1],h[2],'h')});
+addLabel('↑ to glacial lakes, North Sikkim',27.19,88.62,'n');
+addLabel('↓ plains',26.66,88.4,'n');
+const selMesh=new THREE.Mesh(new THREE.SphereGeometry(.22,16,12),new THREE.MeshBasicMaterial({color:0xffffff}));selMesh.visible=false;scene.add(selMesh);
+function placeMarkers(){
+  shelMeshes.forEach(({m,s})=>m.position.set(toX(s[2]),yAt(s[1],s[2])+.25,toZ(s[1])));
+  histMeshes.forEach(({m,h})=>m.position.set(toX(h[2]),yAt(h[1],h[2])+.4,toZ(h[1])));
+  if(sel>=0)selMesh.position.set(pos[3*sel],pos[3*sel+1]+.25,pos[3*sel+2]);
+}
+const v3=new THREE.Vector3();
+function updateLabels(){
+  const w=view.clientWidth,h=view.clientHeight;
+  for(const o of labs){
+    const show=(o.cls==='t'||o.cls==='n')?L.lab:o.cls==='h'?L.hist&&L.lab:L.shel;
+    v3.set(toX(o.lon),yAt(o.lat,o.lon)+.3,toZ(o.lat)).project(camera);
+    if(!show||v3.z>1||Math.abs(v3.x)>1.1||Math.abs(v3.y)>1.1){o.el.style.display='none';continue}
+    o.el.style.display='';o.el.style.left=((v3.x+1)/2*w)+'px';o.el.style.top=((1-v3.y)/2*h)+'px';
+  }
+}
+
+// camera
+let fly=null;
+function setView(px,py,pz,tx,ty,tz){fly={p0:camera.position.clone(),t0:controls.target.clone(),p1:new THREE.Vector3(px,py,pz),t1:new THREE.Vector3(tx,ty,tz),s:performance.now()}}
+function flyTo(lat,lon,dist){const x=toX(lon),z=toZ(lat),y=yAt(lat,lon);setView(x+dist*.35,y+dist*.75,z+dist*.75,x,y,z)}
+const overview=()=>setView(0,48,58,0,1.5,4);
+camera.position.set(0,48,58);controls.target.set(0,1.5,4);
+
+// ---------- UI ----------
+const $=id=>document.getElementById(id);
+const scenEl=$('scen');
+scenEl.innerHTML=SCEN.map(s=>`<button class="chip" data-id="${s.id}" aria-pressed="${s===sc}">${s.name}</button>`).join('');
+scenEl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sc=SCEN.find(s=>s.id===b.dataset.id);
+  scenEl.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));try{localStorage.setItem('dhw-scen',sc.id)}catch(_){}update()});
+const tEl=$('time');tEl.addEventListener('input',()=>{T=+tEl.value;update()});
+let timer=null;$('play').addEventListener('click',()=>{if(timer){clearInterval(timer);timer=null;$('play').textContent='▶';return}
+  if(T>=72)T=0;$('play').textContent='❚❚';timer=setInterval(()=>{T++;tEl.value=T;update();if(T>=72){clearInterval(timer);timer=null;$('play').textContent='▶'}},160)});
+const layerMap={lSlide:'slide',lFlood:'flood',lRoads:'roads',lShel:'shel',lHist:'hist',lLab:'lab'};
+Object.entries(layerMap).forEach(([id,k])=>$(id).addEventListener('change',e=>{L[k]=e.target.checked;
+  shelMeshes.forEach(o=>o.m.visible=L.shel);histMeshes.forEach(o=>o.m.visible=L.hist);paint();paintRoads()}));
+$('ex').addEventListener('input',e=>{EX=+e.target.value;$('exv').textContent=EX+'×';setHeights();buildRoads();paintRoads();placeMarkers()});
+$('vReset').onclick=overview;$('vTop').onclick=()=>setView(0,95,.1,0,0,0);
+$('vTeesta').onclick=()=>flyTo(27.02,88.44,26);
+
+const start=new Date();start.setMinutes(0,0,0);
+const fmtT=h=>{const d=new Date(start.getTime()+h*3600e3);return d.toLocaleString('en-IN',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})};
+const townCells=TOWNS.map(t=>({t,cells:near(t[1],t[2],2.5),fc:near(t[1],t[2],1.2)}));
+const cellKm2=(dxm/1000)*(dzm/1000);
+
+function update(){
+  const c=compute();paint();const stretches=paintRoads();
+  $('tLabel').textContent='+'+T+' h';$('clock').textContent=fmtT(T)+' (local time, forecast)';
+  $('rain').textContent=Math.round(sc.ante+c)+' mm';
+  let hi=0,fl=0;for(let i=0;i<N;i++){if(risk[i]>=.45)hi++;if(flood[i]>0)fl++}
+  $('area').textContent=Math.round(hi*cellKm2)+' km²';$('flooded').textContent=Math.round(fl*cellKm2)+' km²';$('roadsAt').textContent=stretches;
+  $('scenNote').textContent=sc.note;
+  // alerts
+  const items=[];
+  townCells.forEach(({t,cells,fc})=>{let mx=0,mi=cells[0],f=0;for(const i of cells){if(risk[i]>mx){mx=risk[i];mi=i}}for(const i of fc)if(flood[i]>f)f=flood[i];
+    const lv=level(mx);if(lv>=1)items.push({score:mx,badge:LV[lv],cls:'b'+lv,title:t[0]+': '+LV[lv].toLowerCase()+' landslide risk',sub:'Steepest wet slopes within 2.5 km',lat:latA[mi],lon:lonA[mi],cell:mi});
+    if(f>0)items.push({score:.5+Math.min(.45,f/10),badge:'Flood',cls:'bw',title:t[0]+': low ground near the river flooding',sub:'Up to ~'+f.toFixed(1)+' m above usual level (sample)',lat:t[1],lon:t[2],cell:cellOf(t[1],t[2])})});
+  roadObjs.forEach(o=>{if(o.stretches>0){const w=o.bad.reduce((a,b)=>risk[b.i]>risk[a.i]?b:a);
+    items.push({score:.68+.04*o.stretches,badge:'Road',cls:'b2',title:o.rd.name,sub:o.stretches+' stretch'+(o.stretches>1?'es':'')+' likely blocked or unsafe',lat:w.lat,lon:w.lon,cell:w.i})}});
+  if(sc.glof){['Melli','Teesta Bazaar','Sevoke'].forEach(n=>{const t=TOWNS.find(x=>x[0]===n),i=cellOf(t[1],t[2]);
+    const tt=sc.glof.t0+polyDist(t[2],t[1],RIVERS[0].pts).along/sc.glof.v;
+    items.push({score:T>=tt?.99:.9,badge:T>=tt?'Surge':'+'+tt.toFixed(0)+' h',cls:'bw',title:n+': river surge '+(T>=tt?'has arrived':'expected'),sub:T>=tt?'Stay away from the Teesta banks':'About '+Math.max(0,tt-T).toFixed(1)+' h from now (illustrative)',lat:t[1],lon:t[2],cell:i})})}
+  items.sort((a,b)=>b.score-a.score);
+  const ul=$('alerts');
+  if(!items.length){ul.innerHTML='<li><span class="badge b0">Clear</span><span>No alerts at this hour.<small>Move the time slider or pick another scenario.</small></span></li>';}
+  else{ul.innerHTML=items.slice(0,14).map((a,k)=>`<li data-k="${k}"><span class="badge ${a.cls}">${a.badge}</span><span>${a.title}<small>${a.sub}</small></span></li>`).join('');
+    ul.querySelectorAll('li').forEach(li=>li.onclick=()=>{const a=items[+li.dataset.k];flyTo(a.lat,a.lon,10);select(a.cell)})}
+  if(sel>=0)select(sel,true);
+}
+
+// selection
+let sel=-1;
+function select(i,quiet){
+  sel=i;selMesh.visible=true;selMesh.position.set(pos[3*i],pos[3*i+1]+.25,pos[3*i+2]);
+  const lv=level(risk[i]);let best=null;
+  for(const s of SHEL){const c=cellOf(s[1],s[2]);if(level(risk[c])>=2||flood[c]>0)continue;const d=Math.hypot((s[2]-lonA[i])*KMX,(s[1]-latA[i])*KMY);if(!best||d<best.d)best={s,d}}
+  const rv=RIVERS[rIdx[i]];
+  $('info').innerHTML=`<div class="readout" style="margin-top:0">
+    <div><small>Position</small><b style="font-size:15px">${latA[i].toFixed(3)}°N ${lonA[i].toFixed(3)}°E</b></div>
+    <div><small>Model elevation</small><b>${Math.round(hA[i]*1000)} m</b></div>
+    <div><small>Slope</small><b>${Math.round(slope[i])}°</b></div>
+    <div><small>Slide risk</small><b style="color:${['#4c8a3a','#b58a00','#c85f0c','#d7263d'][lv]}">${LV[lv]} (${Math.round(risk[i]*100)}%)</b></div>
+    <div><small>Nearest river</small><b style="font-size:15px">${rv.name}, ${rD[i].toFixed(1)} km</b></div>
+    <div><small>Flooding</small><b>${flood[i]>0?'~'+flood[i].toFixed(1)+' m':'None'}</b></div></div>
+    <p style="margin:8px 0 0">${best?`Nearest safer relief point: <b>${best.s[0]}</b>, about ${best.d.toFixed(1)} km away in a straight line (roads will be longer).`:'No relief point is currently outside the risk zone. Move to higher, flatter ground away from slopes and rivers.'}</p>`;
+}
+const ray=new THREE.Raycaster(),mp=new THREE.Vector2();let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;
+  const r=renderer.domElement.getBoundingClientRect();mp.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mp,camera);
+  const hit=ray.intersectObject(terrain)[0];if(!hit)return;
+  const lon=LON0+(hit.point.x+W/2)/KMX,lat=LAT0+(-hit.point.z+H/2)/KMY;select(cellOf(lat,lon))});
+
+// resize + loop
+const ro=new ResizeObserver(()=>{const w=view.clientWidth,h=view.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()});ro.observe(view);
+function loop(now){
+  if(fly){const k=Math.min(1,(now-fly.s)/900),e=k<.5?2*k*k:1-((-2*k+2)**2)/2;camera.position.lerpVectors(fly.p0,fly.p1,e);controls.target.lerpVectors(fly.t0,fly.t1,e);if(k>=1)fly=null}
+  controls.update();renderer.render(scene,camera);updateLabels();requestAnimationFrame(loop);
+}
+try{const s=localStorage.getItem('dhw-scen');if(s&&SCEN.find(x=>x.id===s)){sc=SCEN.find(x=>x.id===s);scenEl.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.id===s))}}catch(_){}
+setHeights();buildRoads();placeMarkers();update();
+$('load').remove();requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
